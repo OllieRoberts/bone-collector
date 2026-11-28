@@ -287,15 +287,16 @@
         const jumpTolerance = 0.09;
         const scoresKey = 'highScores';
         const characterKey = 'boneCollectorCharacter';
+        const hazardStep = 15;
+        const adventureSparksStart = 60;
         const courses = {
-            adventure: { name: 'Adventure', description: 'Ledges crumble from 25 bones. Sparks start at 60. Each hazard speeds up every 25 bones after it starts.', crumble: 25, sparks: 60 },
-            crumble: { name: 'Crumbling ledges', description: 'Ledges fall after you land. They crumble faster every 25 bones.', crumble: 0 },
-            sparks: { name: 'Lava sparks', description: 'Watch for glowing vents. Sparks speed up every 25 bones.', sparks: 0 },
+            adventure: { name: 'Adventure', description: `Ledges crumble from ${hazardStep} bones. Sparks start at ${adventureSparksStart}. Each hazard speeds up every ${hazardStep} bones after it starts.`, crumble: hazardStep, sparks: adventureSparksStart },
+            crumble: { name: 'Crumbling ledges', description: `Ledges fall after you land. They crumble faster every ${hazardStep} bones.`, crumble: 0 },
+            sparks: { name: 'Lava sparks', description: `Watch for glowing vents. Sparks speed up every ${hazardStep} bones.`, sparks: 0 },
             sprint: { name: '60-second sprint', description: 'Clear eight rounds in 60 seconds each. Start at 25 bones and work up to 60.', duration: 60 }
         };
         const sprintTargets = [25, 30, 35, 40, 45, 50, 55, 60];
         const sparkRadius = 11;
-        const hazardStep = 25;
         const characters = {
             chihuahua: { image: byId('chihuahua-image'), option: byId('chihuahua-option'), height: 32, airJumps: 2,
                 power: 'Triple jump. Press Jump a third time for an extra boost.' },
@@ -652,13 +653,15 @@
             const { crumble, sparks } = courses[activeCourse];
             const crumbleTier = hazardTier(crumble);
             const sparkTier = hazardTier(sparks);
+            const changes = [];
             if (crumbleTier > hazardTier(crumble, score - 1)) {
-                announce(score + (crumbleTier === 0 ? ' bones! Jump off ledges before they crumble.' : ' bones! Ledges crumble faster.'));
+                changes.push(crumbleTier === 0 ? 'Jump off ledges before they crumble.' : 'Ledges crumble faster.');
             }
             if (sparkTier > hazardTier(sparks, score - 1)) {
                 if (sparkTier === 0) nextSparkAt = elapsed + 1;
-                announce(score + (sparkTier === 0 ? ' bones! Watch for glowing vents and dodge the sparks.' : ' bones! Sparks launch faster.'));
+                changes.push(sparkTier === 0 ? 'Watch for glowing vents and dodge the sparks.' : 'Sparks launch faster.');
             }
+            if (changes.length) announce(score + ' bones! ' + changes.join(' '));
             return false;
         }
 
