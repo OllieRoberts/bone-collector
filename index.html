@@ -112,7 +112,10 @@
         #panel .controls, #scoreList { color: #e8c9bb; }
         #characterPicker { min-inline-size: 0; margin: 14px 0; padding: 0; border: 0; }
         #characterPicker legend { margin: 0 auto 8px; padding: 0; font-weight: 700; }
-        .character-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+        .character-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+        @media (max-width: 380px) {
+            .character-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
         .character-option { position: relative; cursor: pointer; }
         .character-option input {
             position: absolute;
@@ -141,6 +144,23 @@
             box-shadow: inset 0 0 0 1px #ffc575;
         }
         .character-option input:focus-visible + .character-card { outline: 3px solid #fff4e6; outline-offset: 3px; }
+        #panel #characterPower { margin-bottom: 0; }
+        #pugRescue { display: block; font-size: .73rem; color: #ffc575; }
+        #scoreForm { margin: 14px auto 0; text-align: left; }
+        #scoreForm label { display: block; margin-bottom: 6px; font-weight: 700; }
+        #scoreForm div { display: flex; flex-wrap: wrap; gap: 6px; }
+        #scoreName {
+            flex: 1 1 120px;
+            width: 100%;
+            min-width: 0;
+            min-height: 44px;
+            padding: 8px;
+            font: inherit;
+            color: inherit;
+            background: #171117;
+            border: 1px solid #b28674;
+            border-radius: 10px;
+        }
         @media (max-height: 480px) {
             #panel p { margin: 8px auto; }
             .character-card img { height: 43px; }
@@ -162,7 +182,7 @@
         <video id="volcano" aria-hidden="true" muted loop playsinline preload="none" hidden></video>
         <canvas id="field" aria-label="Bone Collector playfield" tabindex="-1"></canvas>
         <div id="hud" hidden>
-            <span id="tally">Bones 0</span>
+            <span id="tally"><span id="boneCount">Bones 0</span><small id="pugRescue" aria-live="polite" hidden></small></span>
             <button id="pause" type="button">Pause</button>
             <button id="scores" type="button">Scores</button>
         </div>
@@ -193,10 +213,22 @@
                             <input id="springer-option" type="radio" name="character" value="springer">
                             <span class="character-card"><img id="springer-image" src="dog_english_springer_spaniel.png" alt="">English Springer Spaniel</span>
                         </label>
+                        <label class="character-option">
+                            <input id="pug-option" type="radio" name="character" value="pug">
+                            <span class="character-card"><img id="pug-image" src="dog_pug.png" alt="">Pug</span>
+                        </label>
                     </div>
+                    <p id="characterPower" class="controls" aria-live="polite"></p>
                 </fieldset>
                 <p id="controls" class="controls"></p>
                 <p id="best"></p>
+                <form id="scoreForm" hidden>
+                    <label for="scoreName">Name for this high score</label>
+                    <div>
+                        <input id="scoreName" name="scoreName" type="text" maxlength="24" autocomplete="nickname" enterkeyhint="done" required>
+                        <button type="submit">Save name</button>
+                    </div>
+                </form>
                 <ol id="scoreList" hidden></ol>
                 <div id="panelActions">
                     <button id="primary" type="button">Play</button>
@@ -227,9 +259,14 @@
         const scoresKey = 'highScores';
         const characterKey = 'boneCollectorCharacter';
         const characters = {
-            chihuahua: { image: byId('chihuahua-image'), option: byId('chihuahua-option'), height: 32 },
-            kelpie: { image: byId('kelpie-image'), option: byId('kelpie-option'), height: 35 },
-            springer: { image: byId('springer-image'), option: byId('springer-option'), height: 34 }
+            chihuahua: { image: byId('chihuahua-image'), option: byId('chihuahua-option'), height: 32, airJumps: 2,
+                power: 'Triple jump. Press Jump a third time for an extra boost.' },
+            kelpie: { image: byId('kelpie-image'), option: byId('kelpie-option'), height: 35, speed: runSpeed * 1.15,
+                power: 'Quick paws. Runs 15% faster.' },
+            springer: { image: byId('springer-image'), option: byId('springer-option'), height: 34, sniff: 22,
+                power: 'Bone sniff. Picks up bones from farther away.' },
+            pug: { image: byId('pug-image'), option: byId('pug-option'), height: 32, rescue: true,
+                power: 'Lava rescue. Returns to the last ledge once per run.' }
         };
         const player = {};
         const bone = new Image();
@@ -238,6 +275,7 @@
         let mode = 'ready';
         let scoresReturn = 'ready';
         let records = readScores();
+        let latestRecord = null;
         let chosenCharacter = readCharacter();
         let platforms = [];
         let frontier;
@@ -283,7 +321,14 @@
 
         function recordScore() {
             if (!score) return;
-            records = [...records, { name: '', score }].sort((a, b) => b.score - a.score).slice(0, 10);
+            const entry = { name: '', score };
+            records = [...records, entry].sort((a, b) => b.score - a.score).slice(0, 10);
+            if (!records.includes(entry)) return;
+            latestRecord = entry;
+            saveScores();
+        }
+
+        function saveScores() {
             try {
                 localStorage.setItem(scoresKey, JSON.stringify(records));
             } catch {
@@ -330,6 +375,8 @@
         function resetRun() {
             platforms = [];
             score = 0;
+            latestRecord = null;
+            byId('scoreName').value = '';
             elapsed = 0;
             tutorial = 0;
             cameraX = 0;
@@ -338,9 +385,11 @@
             addPlatform(315, 395, 172, 1, 42);
             addPlatform(573, 344, 172, 2, 0, 38);
             frontier = addPlatform(834, 150, 172, 3);
+            const { airJumps = 1, rescue = false } = characters[chosenCharacter];
             Object.assign(player, {
                 x: 65, y: start.y - dogHeight, vy: 0, direction: 'right',
-                platform: start, airJump: true, groundGrace: jumpTolerance
+                platform: start, lastPlatform: start, airJumps,
+                groundGrace: jumpTolerance, rescueReady: rescue
             });
             extendCourse();
             updateHint();
@@ -381,7 +430,10 @@
             syncVideo();
 
             if (next === 'playing') {
-                byId('tally').textContent = 'Bones ' + score;
+                byId('boneCount').textContent = 'Bones ' + score;
+                const rescue = byId('pugRescue');
+                rescue.hidden = !characters[chosenCharacter].rescue;
+                rescue.textContent = player.rescueReady ? 'Lava rescue ready' : 'Lava rescue used';
                 canvas.focus();
                 return;
             }
@@ -400,6 +452,7 @@
             byId('secondary').hidden = !secondary;
             byId('controls').hidden = next !== 'ready';
             byId('characterPicker').hidden = next !== 'ready' && next !== 'ended';
+            byId('scoreForm').hidden = next !== 'ended' || !latestRecord || Boolean(latestRecord.name);
             byId('controls').textContent = touchDevice.matches
                 ? 'Use the on-screen arrows to move. Tap Jump again in the air to double-jump.'
                 : '← → to move · ↑ or Space to jump · press again in the air to double-jump';
@@ -429,6 +482,7 @@
         }
 
         function update(dt) {
+            const { airJumps = 1, speed = runSpeed, sniff = 0 } = characters[chosenCharacter];
             elapsed += dt;
             for (const platform of platforms) {
                 platform.previousX = platform.x;
@@ -446,16 +500,17 @@
 
             const direction = Number(hasControl('right')) - Number(hasControl('left'));
             if (direction) player.direction = direction < 0 ? 'left' : 'right';
-            if (jumpBuffer > 0 && (player.platform || player.groundGrace > 0 || player.airJump)) {
-                const fromGround = player.platform || player.groundGrace > 0;
-                player.vy = fromGround ? -jumpSpeed : -airJumpSpeed;
+            const fromGround = player.platform || player.groundGrace > 0;
+            if (jumpBuffer > 0 && (fromGround || player.airJumps > 0)) {
+                const extraJump = airJumps > 1 && player.airJumps === 1;
+                player.vy = fromGround ? -jumpSpeed : -(extraJump ? 470 : airJumpSpeed);
                 player.platform = null;
                 player.groundGrace = 0;
-                if (!fromGround) player.airJump = false;
+                if (!fromGround) player.airJumps--;
                 jumpBuffer = 0;
             }
 
-            player.x = Math.max(Math.max(0, cameraX - 48), player.x + direction * runSpeed * dt);
+            player.x = Math.max(Math.max(0, cameraX - 48), player.x + direction * speed * dt);
             if (player.platform && !overlapsPlatform(player.platform)) player.platform = null;
 
             if (!player.platform) {
@@ -472,10 +527,10 @@
                     }
                 }
                 if (landing) {
-                    player.platform = landing;
+                    player.platform = player.lastPlatform = landing;
                     player.y = landing.y - dogHeight;
                     player.vy = 0;
-                    player.airJump = true;
+                    player.airJumps = airJumps;
                     player.groundGrace = jumpTolerance;
                     if (landing.index > tutorial) {
                         tutorial = landing.index;
@@ -488,6 +543,20 @@
 
             jumpBuffer = Math.max(0, jumpBuffer - dt);
             if (player.y + dogHeight >= lavaTop) {
+                if (player.rescueReady) {
+                    const ledge = player.lastPlatform;
+                    player.rescueReady = false;
+                    player.platform = ledge;
+                    player.x = ledge.x + (ledge.width - dogWidth) / 2;
+                    player.y = ledge.y - dogHeight;
+                    player.vy = 0;
+                    player.airJumps = airJumps;
+                    player.groundGrace = jumpTolerance;
+                    cameraX = Math.max(0, player.x - Math.min(210, viewWidth * 0.28));
+                    byId('pugRescue').textContent = 'Lava rescue used';
+                    clearControls();
+                    return;
+                }
                 recordScore();
                 setMode('ended');
                 return;
@@ -496,18 +565,19 @@
             for (const platform of platforms) {
                 const x = platform.x + platform.width / 2;
                 const y = platform.y - 27;
-                if (platform.hasBone && player.x < x + 15 && player.x + dogWidth > x - 15 &&
-                    player.y < y + 10 && player.y + dogHeight > y - 10) {
+                if (platform.hasBone && player.x < x + 15 + sniff && player.x + dogWidth > x - 15 - sniff &&
+                    player.y < y + 10 + sniff && player.y + dogHeight > y - 10 - sniff) {
                     platform.hasBone = false;
-                    byId('tally').textContent = 'Bones ' + ++score;
+                    byId('boneCount').textContent = 'Bones ' + ++score;
                 }
             }
 
             const cameraTarget = Math.max(cameraX, player.x - Math.min(210, viewWidth * 0.28));
             cameraX += (cameraTarget - cameraX) * Math.min(1, dt * 13);
             extendCourse();
+            const pruneBefore = player.rescueReady ? Math.min(cameraX - 180, player.lastPlatform.x) : cameraX - 180;
             platforms = platforms.filter(platform => platform === player.platform ||
-                platform.x + platform.width >= cameraX - 180);
+                platform.x + platform.width >= pruneBefore);
         }
 
         function drawPlatform(platform) {
@@ -654,10 +724,12 @@
         }
 
         characters[chosenCharacter].option.checked = true;
+        byId('characterPower').textContent = characters[chosenCharacter].power;
         for (const [name, character] of Object.entries(characters)) {
             character.option.addEventListener('change', () => {
                 if (!character.option.checked) return;
                 chosenCharacter = name;
+                byId('characterPower').textContent = character.power;
                 try {
                     localStorage.setItem(characterKey, name);
                 } catch {
@@ -676,6 +748,19 @@
         byId('secondary').addEventListener('click', showScores);
         byId('scores').addEventListener('click', showScores);
         byId('pause').addEventListener('click', () => setMode('paused'));
+        byId('scoreForm').addEventListener('submit', event => {
+            event.preventDefault();
+            if (mode !== 'ended' || !latestRecord || latestRecord.name) return;
+            const name = byId('scoreName').value.trim().slice(0, 24);
+            if (!name) {
+                byId('scoreName').value = '';
+                byId('scoreName').reportValidity();
+                return;
+            }
+            latestRecord.name = name;
+            saveScores();
+            showScores();
+        });
 
         window.addEventListener('keydown', event => {
             if (event.key === 'Tab' && mode !== 'playing') {
