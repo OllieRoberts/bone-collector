@@ -40,7 +40,7 @@
         #game::before {
             content: "";
             z-index: 1;
-            background: linear-gradient(180deg, #130d15ba, #160e14a0 65%, #200e15d0);
+            background: linear-gradient(180deg, #130d15ba, #160e1488 65%, #200e1590);
             pointer-events: none;
         }
         canvas { z-index: 2; }
@@ -168,11 +168,20 @@
         const dogWidth = 36;
         const dogHeight = 34;
         const runSpeed = 330;
-        const gravity = 1500;
-        const jumpSpeed = 515;
-        const airJumpSpeed = 490;
+        const gravity = 1000;
+        const jumpSpeed = 535;
+        const airJumpSpeed = 590;
         const jumpTolerance = 0.09;
         const scoresKey = 'highScores';
+        const platformColours = [
+            { face: '#766577', edge: '#c9b7c7' },
+            { face: '#3876b7', edge: '#94d2ff' },
+            { face: '#439565', edge: '#9be2a3' },
+            { face: '#8a57ac', edge: '#dcb8ff' },
+            { face: '#b5547e', edge: '#ffaecf' },
+            { face: '#a66538', edge: '#ffc38c' },
+            { face: '#318d93', edge: '#8fe3df' }
+        ];
         const player = {};
         const sprite = {};
         const bone = new Image();
@@ -252,12 +261,13 @@
         function extendCourse() {
             while (frontier.baseX < cameraX + viewWidth + 360) {
                 const index = frontier.index + 1;
-                const gap = 65 + Math.floor(Math.random() * 34);
+                const gap = 103 + Math.floor(Math.random() * 23);
                 const changeY = Math.floor(Math.random() * 49) - 24;
-                const nextY = Math.max(240, Math.min(425, frontier.baseY + changeY));
-                const movingX = index % 3 === 1 ? 18 : 0;
-                const movingY = index % 3 === 2 ? 15 : 0;
-                // Even at opposite travel limits, gaps are at most 134 px and rises at most 54 px.
+                const nextY = Math.max(205, Math.min(405, frontier.baseY + changeY));
+                const motion = index % 4;
+                const movingX = motion === 0 ? 56 : motion === 2 ? 38 : 0;
+                const movingY = motion === 1 ? 48 : motion === 2 ? 36 : 0;
+                // A movement cycle keeps even the lowest platform above the lava.
                 frontier = addPlatform(
                     frontier.baseX + frontier.width + gap, nextY, 140 + Math.floor(Math.random() * 46),
                     index, movingX, movingY
@@ -273,9 +283,9 @@
             cameraX = 0;
             accumulator = 0;
             const start = addPlatform(25, 420, 195, 0);
-            addPlatform(300, 395, 172, 1);
-            addPlatform(553, 354, 172, 2);
-            frontier = addPlatform(814, 225, 172, 3);
+            addPlatform(315, 395, 172, 1, 42);
+            addPlatform(573, 344, 172, 2, 0, 38);
+            frontier = addPlatform(834, 150, 172, 3);
             Object.assign(player, {
                 x: 65, y: start.y - dogHeight, vy: 0, direction: 'right',
                 platform: start, airJump: true, groundGrace: jumpTolerance
@@ -289,7 +299,7 @@
             const jump = touchDevice.matches ? 'Tap Jump' : 'Press ↑ or Space';
             const hints = [
                 move + ' ' + jump + ' to cross the gap.',
-                'Jump to the next ledge and collect its bone.',
+                'Time your jump onto the moving ledge and collect its bone.',
                 jump + ' again in the air to reach the high ledge.'
             ];
             byId('hint').textContent = hints[tutorial] || '';
@@ -370,8 +380,9 @@
             for (const platform of platforms) {
                 platform.previousX = platform.x;
                 platform.previousY = platform.y;
-                platform.x = platform.baseX + Math.sin(elapsed * 1.9 + platform.index) * platform.motionX;
-                platform.y = platform.baseY + Math.sin(elapsed * 1.6 + platform.index) * platform.motionY;
+                const phase = (platform.index - 1) * 0.72;
+                platform.x = platform.baseX + Math.sin(elapsed * 2.85 + phase) * platform.motionX;
+                platform.y = platform.baseY + Math.sin(elapsed * 2.65 + phase) * platform.motionY;
             }
 
             if (player.platform) {
@@ -452,23 +463,24 @@
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.setTransform(units, 0, 0, units, 0, stageTop * pixelRatio);
 
-            const lava = ctx.createLinearGradient(0, lavaTop, 0, worldHeight);
-            lava.addColorStop(0, '#e96232');
-            lava.addColorStop(0.2, '#a43626');
-            lava.addColorStop(1, '#451e25');
+            const lava = ctx.createLinearGradient(0, lavaTop - 30, 0, worldHeight);
+            lava.addColorStop(0, '#eb552100');
+            lava.addColorStop(0.42, '#eb552132');
+            lava.addColorStop(1, '#a2332588');
             ctx.fillStyle = lava;
-            ctx.fillRect(0, lavaTop, viewWidth, worldHeight - lavaTop);
-            ctx.fillStyle = '#ffc072';
-            ctx.fillRect(0, lavaTop, viewWidth, 2);
+            ctx.fillRect(0, lavaTop - 30, viewWidth, worldHeight - lavaTop + 30);
 
             ctx.translate(-cameraX, 0);
             for (const platform of platforms) {
                 if (platform.x > cameraX + viewWidth || platform.x + platform.width < cameraX) continue;
+                const colours = platform.index === 0
+                    ? platformColours[0]
+                    : platformColours[1 + (platform.index - 1) % (platformColours.length - 1)];
                 ctx.fillStyle = '#211923';
-                ctx.fillRect(platform.x - 2, platform.y, platform.width + 4, 20);
-                ctx.fillStyle = '#5b4350';
+                ctx.fillRect(platform.x - 2, platform.y, platform.width + 4, 19);
+                ctx.fillStyle = colours.face;
                 ctx.fillRect(platform.x, platform.y, platform.width, 15);
-                ctx.fillStyle = platform.motionX || platform.motionY ? '#f4b267' : '#d6b0a1';
+                ctx.fillStyle = colours.edge;
                 ctx.fillRect(platform.x, platform.y, platform.width, 4);
                 if (platform.hasBone) {
                     const x = platform.x + platform.width / 2;
