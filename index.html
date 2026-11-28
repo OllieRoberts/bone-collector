@@ -112,7 +112,7 @@
         #panel .controls, #scoreList { color: #e8c9bb; }
         #characterPicker { min-inline-size: 0; margin: 14px 0; padding: 0; border: 0; }
         #characterPicker legend { margin: 0 auto 8px; padding: 0; font-weight: 700; }
-        .character-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        .character-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
         .character-option { position: relative; cursor: pointer; }
         .character-option input {
             position: absolute;
@@ -122,12 +122,16 @@
         }
         .character-card {
             display: grid;
+            grid-template-rows: auto 1fr;
+            align-items: center;
             justify-items: center;
+            height: 100%;
             gap: 5px;
             padding: 9px 4px;
             border: 1px solid #966c64;
             border-radius: 12px;
             background: #34262d;
+            font-size: clamp(.75rem, 3.2vw, .95rem);
             font-weight: 700;
         }
         .character-card img { width: 100%; height: 65px; object-fit: contain; }
@@ -185,6 +189,10 @@
                             <input id="kelpie-option" type="radio" name="character" value="kelpie">
                             <span class="character-card"><img id="kelpie-image" src="dog_kelpie.png" alt="">Kelpie</span>
                         </label>
+                        <label class="character-option">
+                            <input id="springer-option" type="radio" name="character" value="springer">
+                            <span class="character-card"><img id="springer-image" src="dog_english_springer_spaniel.png" alt="">English Springer Spaniel</span>
+                        </label>
                     </div>
                 </fieldset>
                 <p id="controls" class="controls"></p>
@@ -220,7 +228,8 @@
         const characterKey = 'boneCollectorCharacter';
         const characters = {
             chihuahua: { image: byId('chihuahua-image'), option: byId('chihuahua-option'), height: 32 },
-            kelpie: { image: byId('kelpie-image'), option: byId('kelpie-option'), height: 35 }
+            kelpie: { image: byId('kelpie-image'), option: byId('kelpie-option'), height: 35 },
+            springer: { image: byId('springer-image'), option: byId('springer-option'), height: 34 }
         };
         const player = {};
         const bone = new Image();
@@ -264,7 +273,8 @@
 
         function readCharacter() {
             try {
-                if (localStorage.getItem(characterKey) === 'kelpie') return 'kelpie';
+                const savedCharacter = localStorage.getItem(characterKey);
+                if (Object.hasOwn(characters, savedCharacter)) return savedCharacter;
             } catch {
                 // Keep the default when storage is unavailable.
             }
