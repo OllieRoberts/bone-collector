@@ -173,15 +173,6 @@
         const airJumpSpeed = 590;
         const jumpTolerance = 0.09;
         const scoresKey = 'highScores';
-        const platformColours = [
-            { face: '#766577', edge: '#c9b7c7' },
-            { face: '#3876b7', edge: '#94d2ff' },
-            { face: '#439565', edge: '#9be2a3' },
-            { face: '#8a57ac', edge: '#dcb8ff' },
-            { face: '#b5547e', edge: '#ffaecf' },
-            { face: '#a66538', edge: '#ffc38c' },
-            { face: '#318d93', edge: '#8fe3df' }
-        ];
         const player = {};
         const sprite = {};
         const bone = new Image();
@@ -457,6 +448,74 @@
                 platform.x + platform.width >= cameraX - 180);
         }
 
+        function drawPlatform(platform) {
+            const { x, y, width, index } = platform;
+            ctx.save();
+            ctx.translate(x, y);
+
+            // Keep the top level with the landing surface. Break up the underside into rock shards.
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(width, 0);
+            ctx.lineTo(width - 2, 9);
+            ctx.lineTo(width - 10, 18);
+            ctx.lineTo(width * 0.79, 21);
+            ctx.lineTo(width * 0.64, 17);
+            ctx.lineTo(width * 0.43, 23);
+            ctx.lineTo(width * 0.28, 18);
+            ctx.lineTo(width * 0.12, 20);
+            ctx.lineTo(6, 15);
+            ctx.closePath();
+            ctx.clip();
+
+            const basalt = ctx.createLinearGradient(0, 0, 0, 23);
+            basalt.addColorStop(0, '#706360');
+            basalt.addColorStop(0.28, '#534643');
+            basalt.addColorStop(1, '#22191b');
+            ctx.fillStyle = basalt;
+            ctx.fillRect(0, 0, width, 23);
+
+            for (let start = -10, seam = 0; start < width; start += 28, seam++) {
+                const shift = (index * 7 + seam * 11) % 15;
+                const ridge = start + shift;
+                const joint = 6 + (index + seam * 3) % 7;
+                ctx.beginPath();
+                ctx.moveTo(ridge, 2);
+                ctx.lineTo(ridge + 18, 0);
+                ctx.lineTo(ridge + 11, joint);
+                ctx.lineTo(ridge + 19, 21);
+                ctx.lineTo(ridge + 2, 24);
+                ctx.lineTo(ridge + 5, joint + 3);
+                ctx.closePath();
+                ctx.fillStyle = seam % 2 === 0 ? '#d2a08825' : '#100d1370';
+                ctx.fill();
+
+                // Give the rock a stable pattern of pits as the ledge moves.
+                ctx.fillStyle = '#281b1b99';
+                ctx.fillRect(ridge + 16, 7, 3, 1.5);
+                ctx.fillRect(ridge + 3, 13, 2, 2);
+                ctx.fillRect(ridge + 23, 4, 2, 1);
+                ctx.fillStyle = '#e3b29642';
+                ctx.fillRect(ridge + 17, 9, 3, 1);
+                ctx.fillRect(ridge - 2, 5, 4, 1);
+
+                if ((index + seam) % 3 === 1) {
+                    ctx.beginPath();
+                    ctx.moveTo(ridge + 20, 19);
+                    ctx.lineTo(ridge + 14, 13);
+                    ctx.lineTo(ridge + 19, 10);
+                    ctx.lineTo(ridge + 16, 7);
+                    ctx.strokeStyle = '#eb692eaa';
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                }
+            }
+
+            ctx.fillStyle = '#b8968270';
+            ctx.fillRect(0, 0, width, 1);
+            ctx.restore();
+        }
+
         function draw() {
             const units = pixelRatio * scale;
             ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -473,27 +532,19 @@
             ctx.translate(-cameraX, 0);
             for (const platform of platforms) {
                 if (platform.x > cameraX + viewWidth || platform.x + platform.width < cameraX) continue;
-                const colours = platform.index === 0
-                    ? platformColours[0]
-                    : platformColours[1 + (platform.index - 1) % (platformColours.length - 1)];
-                ctx.fillStyle = '#211923';
-                ctx.fillRect(platform.x - 2, platform.y, platform.width + 4, 19);
-                ctx.fillStyle = colours.face;
-                ctx.fillRect(platform.x, platform.y, platform.width, 15);
-                ctx.fillStyle = colours.edge;
-                ctx.fillRect(platform.x, platform.y, platform.width, 4);
+                drawPlatform(platform);
                 if (platform.hasBone) {
                     const x = platform.x + platform.width / 2;
                     const y = platform.y - 27;
-                    ctx.fillStyle = '#2d1c26';
-                    ctx.beginPath();
-                    ctx.arc(x, y, 15, 0, Math.PI * 2);
-                    ctx.fill();
+                    ctx.save();
+                    ctx.shadowColor = '#190d0b';
+                    ctx.shadowBlur = 2.5 * units;
                     if (bone.complete && bone.naturalWidth) ctx.drawImage(bone, x - 12, y - 8, 24, 16);
                     else {
                         ctx.fillStyle = '#fff2dd';
                         ctx.fillRect(x - 8, y - 3, 16, 6);
                     }
+                    ctx.restore();
                 }
             }
 
