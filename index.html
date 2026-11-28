@@ -124,6 +124,11 @@
         }
         #panel #courseDetails { margin: 6px auto; font-size: .86rem; }
         #runClock { margin-left: 5px; font-size: .86rem; color: #ffc575; }
+        @media (max-width: 380px) {
+            #hud { gap: 5px; }
+            #hud button, #tally { padding-inline: 8px; }
+            #tally { font-size: .86rem; }
+        }
         #characterPicker { min-inline-size: 0; margin: 14px 0; padding: 0; border: 0; }
         #characterPicker legend { margin: 0 auto 8px; padding: 0; font-weight: 700; }
         .character-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
@@ -196,7 +201,7 @@
         <video id="volcano" aria-hidden="true" muted loop playsinline preload="none" hidden></video>
         <canvas id="field" aria-label="Bone Collector playfield" tabindex="-1"></canvas>
         <div id="hud" hidden>
-            <span id="tally"><span id="boneCount">Bones 0</span><span id="runClock" aria-label="Time remaining" hidden></span><small id="pugRescue" aria-live="polite" hidden></small></span>
+            <span id="tally"><span id="boneCount">Bones 0</span> <span id="runClock" role="timer" aria-label="Time remaining" hidden></span><small id="pugRescue" aria-live="polite" hidden></small></span>
             <button id="pause" type="button">Pause</button>
             <button id="scores" type="button">Scores</button>
         </div>
@@ -283,17 +288,14 @@
         const scoresKey = 'highScores';
         const characterKey = 'boneCollectorCharacter';
         const courses = {
-            adventure: { name: 'Adventure', description: 'Ledges crumble at 30 bones. Lava sparks start at 60.' },
-            crumble: { name: 'Crumbling ledges', description: 'Jump again before each ledge falls away.', crumble: true },
-            sparks: { name: 'Lava sparks', description: 'Watch for glowing vents before the sparks shoot up.', sparks: true },
-            sprint: { name: '60-second sprint', description: 'Collect as many bones as you can before time or the lava ends your run.', duration: 60 }
+            adventure: { name: 'Adventure', description: 'Ledges crumble from 25 bones. Sparks start at 60. Each hazard speeds up every 25 bones after it starts.', crumble: 25, sparks: 60 },
+            crumble: { name: 'Crumbling ledges', description: 'Ledges fall after you land. They crumble faster every 25 bones.', crumble: 0 },
+            sparks: { name: 'Lava sparks', description: 'Watch for glowing vents. Sparks speed up every 25 bones.', sparks: 0 },
+            sprint: { name: '60-second sprint', description: 'Clear eight rounds in 60 seconds each. Start at 25 bones and work up to 60.', duration: 60 }
         };
-        const sparkWarning = 0.85;
-        const sparkFlight = 2.2;
+        const sprintTargets = [25, 30, 35, 40, 45, 50, 55, 60];
         const sparkRadius = 11;
-        const crumbleScore = 30;
-        const sparksScore = 60;
-        const fasterHazardsScore = 90;
+        const hazardStep = 25;
         const characters = {
             chihuahua: { image: byId('chihuahua-image'), option: byId('chihuahua-option'), height: 32, airJumps: 2,
                 power: 'Triple jump. Press Jump a third time for an extra boost.' },
@@ -322,6 +324,8 @@
         let elapsed = 0;
         let secondsLeft = 0;
         let finishReason = 'Run complete';
+        let sprintRound = 0;
+        let sprintCleared = false;
         let notice = null;
         let spark = null;
         let nextSparkAt = 1.7;
@@ -396,8 +400,10 @@
         }
 
         function addPlatform(x, y, width, index, motionX = 0, motionY = 0) {
+            const boneOffsets = index === 0 ? [] : activeCourse === 'sprint' && index % 2 === 0
+                ? [width * 0.28, width * 0.72] : [width / 2];
             const platform = {
-                baseX: x, baseY: y, x, y, width, index, motionX, motionY, hasBone: index > 0
+                baseX: x, baseY: y, x, y, width, index, motionX, motionY, boneOffsets
             };
             platforms.push(platform);
             return platform;
@@ -406,6 +412,12 @@
         function extendCourse() {
             while (frontier.baseX < cameraX + viewWidth + 360) {
                 const index = frontier.index + 1;
+                if (activeCourse === 'sprint') {
+                    const gap = 72 + Math.floor(Math.random() * 17);
+                    const y = 382 + (index % 3 - 1) * 14;
+                    frontier = addPlatform(frontier.baseX + frontier.width + gap, y, 152, index);
+                    continue;
+                }
                 const gap = 103 + Math.floor(Math.random() * 23);
                 const changeY = Math.floor(Math.random() * 49) - 24;
                 const nextY = Math.max(205, Math.min(405, frontier.baseY + changeY));
@@ -420,8 +432,10 @@
             }
         }
 
-        function resetRun() {
+        function resetRun(round = 0) {
             activeCourse = selectedCourse;
+            sprintRound = round;
+            sprintCleared = false;
             platforms = [];
             score = 0;
             latestRecord = null;
@@ -435,10 +449,13 @@
             tutorial = 0;
             cameraX = 0;
             accumulator = 0;
-            const start = addPlatform(25, 420, 195, 0);
-            addPlatform(315, 395, 172, 1, 42);
-            addPlatform(573, 344, 172, 2, 0, 38);
-            frontier = addPlatform(834, 150, 172, 3);
+            const start = addPlatform(25, activeCourse === 'sprint' ? 382 : 420, 195, 0);
+            frontier = start;
+            if (activeCourse !== 'sprint') {
+                addPlatform(315, 395, 172, 1, 42);
+                addPlatform(573, 344, 172, 2, 0, 38);
+                frontier = addPlatform(834, 150, 172, 3);
+            }
             const { airJumps = 1, rescue = false } = characters[chosenCharacter];
             Object.assign(player, {
                 x: 65, y: start.y - dogHeight, vy: 0, direction: 'right',
@@ -447,7 +464,9 @@
             });
             extendCourse();
             const course = courses[activeCourse];
-            if (course.crumble || course.sparks) announce(course.description);
+            if (activeCourse === 'sprint') announce('Round ' + (sprintRound + 1) + ' of ' + sprintTargets.length +
+                '. Collect ' + sprintTargets[sprintRound] + ' bones in 60 seconds.');
+            else if (course.crumble === 0 || course.sparks === 0) announce(course.description);
             updateHint();
         }
 
@@ -464,7 +483,8 @@
                 'Time your jump onto the moving ledge and collect its bone.',
                 jump + ' again in the air to reach the high ledge.'
             ];
-            const message = notice?.text ?? hints[tutorial] ?? '';
+            const hint = activeCourse === 'sprint' && tutorial > 0 ? '' : hints[tutorial];
+            const message = notice?.text ?? hint ?? '';
             byId('hint').textContent = message;
             byId('hint').hidden = mode !== 'playing' || !message;
         }
@@ -473,6 +493,23 @@
             const clock = byId('runClock');
             const time = Math.ceil(secondsLeft) + 's';
             if (clock.textContent !== time) clock.textContent = time;
+        }
+
+        function updateBoneCount() {
+            const count = activeCourse === 'sprint' ? score + ' / ' + sprintTargets[sprintRound] : score;
+            byId('boneCount').textContent = 'Bones ' + count;
+        }
+
+        function nextSprintRound() {
+            if (activeCourse !== 'sprint' || selectedCourse !== 'sprint') return 0;
+            if (!sprintCleared) return sprintRound;
+            return sprintRound + 1 < sprintTargets.length ? sprintRound + 1 : 0;
+        }
+
+        function replayLabel() {
+            if (selectedCourse !== 'sprint' || activeCourse !== 'sprint') return 'Play again';
+            if (!sprintCleared) return 'Retry round';
+            return nextSprintRound() ? 'Next sprint' : 'Play again';
         }
 
         function endRun(reason) {
@@ -505,7 +542,7 @@
 
             if (next === 'playing') {
                 lastFrame = undefined;
-                byId('boneCount').textContent = 'Bones ' + score;
+                updateBoneCount();
                 byId('runClock').hidden = !courses[activeCourse].duration;
                 updateClock();
                 const rescue = byId('pugRescue');
@@ -518,9 +555,12 @@
             const scoreCourse = next === 'ready' || (next === 'scores' && scoresReturn === 'ready') ? selectedCourse : activeCourse;
             const records = scoresByCourse[scoreCourse];
             const courseName = courses[scoreCourse].name;
+            const result = activeCourse === 'sprint'
+                ? 'Round ' + (sprintRound + 1) + ' of ' + sprintTargets.length + ' · Bones collected: ' + score + ' / ' + sprintTargets[sprintRound]
+                : courseName + ' · Bones collected: ' + score;
             const panels = {
                 ready: ['Bone Collector', 'Collect bones and stay above the lava.', 'Play', 'Scores'],
-                ended: [finishReason, courseName + ' · Bones collected: ' + score, 'Play again', 'Scores'],
+                ended: [finishReason, result, replayLabel(), 'Scores'],
                 paused: ['Paused', 'Pick up where you left off.', 'Resume', 'Scores'],
                 scores: ['Local scores', courseName + (records.length ? ' · Best runs in this browser.' : ' · Finish a run with at least one bone to appear here.'), 'Back', '']
             };
@@ -563,31 +603,63 @@
             return player.x + dogWidth > platform.x && player.x < platform.x + platform.width;
         }
 
+        function hazardTier(startsAt, bones = score) {
+            if (startsAt === undefined || bones < startsAt) return -1;
+            return Math.floor((bones - startsAt) / hazardStep);
+        }
+
         function armLedge(platform) {
-            if (platform.index > 0 && platform.crumbleAt === undefined &&
-                (courses[activeCourse].crumble || score >= crumbleScore)) {
-                platform.crumbleAt = elapsed + (score >= fasterHazardsScore ? 0.8 : 1.2);
+            const tier = hazardTier(courses[activeCourse].crumble);
+            if (platform.index > 0 && platform.crumbleAt === undefined && tier >= 0) {
+                platform.crumbleAt = elapsed + 0.48 + 0.72 * 0.8 ** tier;
             }
         }
 
         function sparkHitsDog() {
-            if (!courses[activeCourse].sparks && score < sparksScore) return false;
+            const tier = hazardTier(courses[activeCourse].sparks);
+            if (tier < 0) return false;
+            const pace = 0.8 ** tier;
             if (!spark && elapsed >= nextSparkAt) {
-                spark = { x: player.x + 110 + Math.random() * 85, launchesAt: elapsed + sparkWarning };
+                spark = {
+                    x: player.x + 110 + Math.random() * 85,
+                    launchesAt: elapsed + 0.55 + 0.3 * pace,
+                    flightTime: 1.55 + 0.65 * pace
+                };
             }
             if (!spark) return false;
 
-            const progress = (elapsed - spark.launchesAt) / sparkFlight;
+            const progress = (elapsed - spark.launchesAt) / spark.flightTime;
             if (progress < 0) return false;
             if (progress >= 1) {
                 spark = null;
-                nextSparkAt = elapsed + (score >= fasterHazardsScore ? 0.2 : 0.85);
+                nextSparkAt = elapsed + 0.18 + 0.67 * pace;
                 return false;
             }
             spark.y = lavaTop - 415 * 4 * progress * (1 - progress);
             const dx = spark.x - Math.max(player.x, Math.min(player.x + dogWidth, spark.x));
             const dy = spark.y - Math.max(player.y, Math.min(player.y + dogHeight, spark.y));
             return dx * dx + dy * dy < sparkRadius * sparkRadius;
+        }
+
+        function checkProgress() {
+            if (activeCourse === 'sprint') {
+                if (score < sprintTargets[sprintRound]) return false;
+                sprintCleared = true;
+                endRun(sprintRound + 1 === sprintTargets.length ? 'Sprint complete' : 'Round cleared');
+                return true;
+            }
+
+            const { crumble, sparks } = courses[activeCourse];
+            const crumbleTier = hazardTier(crumble);
+            const sparkTier = hazardTier(sparks);
+            if (crumbleTier > hazardTier(crumble, score - 1)) {
+                announce(score + (crumbleTier === 0 ? ' bones! Jump off ledges before they crumble.' : ' bones! Ledges crumble faster.'));
+            }
+            if (sparkTier > hazardTier(sparks, score - 1)) {
+                if (sparkTier === 0) nextSparkAt = elapsed + 1;
+                announce(score + (sparkTier === 0 ? ' bones! Watch for glowing vents and dodge the sparks.' : ' bones! Sparks launch faster.'));
+            }
+            return false;
         }
 
         function hitLava(reason, airJumps) {
@@ -691,20 +763,15 @@
 
             for (const platform of platforms) {
                 if (platform.droppedAt !== undefined) continue;
-                const x = platform.x + platform.width / 2;
                 const y = platform.y - 27;
-                if (platform.hasBone && player.x < x + 15 + sniff && player.x + dogWidth > x - 15 - sniff &&
-                    player.y < y + 10 + sniff && player.y + dogHeight > y - 10 - sniff) {
-                    platform.hasBone = false;
-                    byId('boneCount').textContent = 'Bones ' + ++score;
-                    if (score === crumbleScore && !courses[activeCourse].crumble) {
-                        announce('30 bones! Jump off ledges before they crumble.');
-                    } else if (score === sparksScore && !courses[activeCourse].sparks) {
-                        announce('60 bones! Watch for glowing vents and dodge the sparks.');
-                        nextSparkAt = elapsed + 1;
-                    } else if (score === fasterHazardsScore) {
-                        announce('90 bones! Ledges fall sooner and sparks fire more often.');
-                    }
+                if (player.y >= y + 10 + sniff || player.y + dogHeight <= y - 10 - sniff) continue;
+                for (let i = platform.boneOffsets.length - 1; i >= 0; i--) {
+                    const x = platform.x + platform.boneOffsets[i];
+                    if (player.x >= x + 15 + sniff || player.x + dogWidth <= x - 15 - sniff) continue;
+                    platform.boneOffsets.splice(i, 1);
+                    score++;
+                    updateBoneCount();
+                    if (checkProgress()) return;
                 }
             }
             if (sparkHitsDog()) {
@@ -852,8 +919,8 @@
                     continue;
                 }
                 drawPlatform(platform);
-                if (platform.hasBone) {
-                    const x = platform.x + platform.width / 2;
+                for (const offset of platform.boneOffsets) {
+                    const x = platform.x + offset;
                     const y = platform.y - 27;
                     ctx.save();
                     ctx.shadowColor = '#190d0b';
@@ -937,7 +1004,7 @@
         byId('primary').addEventListener('click', () => {
             if (mode === 'scores') setMode(scoresReturn);
             else {
-                if (mode !== 'paused') resetRun();
+                if (mode !== 'paused') resetRun(mode === 'ended' ? nextSprintRound() : 0);
                 setMode('playing');
             }
         });
@@ -948,6 +1015,7 @@
             selectedCourse = event.target.value;
             byId('courseDetails').textContent = courses[selectedCourse].description;
             if (mode === 'ready') byId('best').textContent = 'Personal best: ' + (scoresByCourse[selectedCourse][0]?.score || 0);
+            if (mode === 'ended') byId('primary').textContent = replayLabel();
         });
         byId('scoreForm').addEventListener('submit', event => {
             event.preventDefault();
