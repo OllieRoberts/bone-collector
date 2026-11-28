@@ -1,635 +1,592 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en-AU">
 <head>
-    <link rel="icon" href="dog_right_favicon.ico" type="image/x-icon">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <title>Bone Collector</title>
+    <link rel="icon" href="dog_right_favicon.ico">
     <style>
-        body, html {
-            margin: 0;
-            padding: 0;
-            overflow: hidden; /* Prevent scrolling the webpage */
-            height: 100%;
+        :root {
+            color-scheme: dark;
+            font-family: system-ui, sans-serif;
+            color: #fff4e6;
+            background: #201417;
         }
-        
-        #gameContainer {
-            position: relative;
-            width: 100%;
-            height: 100%;
-            overflow: hidden; /* Ensure the video doesn't cause scroll bars */
-        }
-    
-        #gameVideo {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            width: auto;
-            height: auto;
-            min-width: 100%;
-            min-height: 100%;
-            transform: translate(-50%, -50%);
-            z-index: -1; /* Ensure it stays behind the canvas */
-        }
-    
-        canvas {
-            border: 1px solid black;
-            background-color: transparent;
-            position: absolute;
-            top: 0;
-            left: 0;
-            z-index: 1; /* Ensure it's above the video */
-        }
-
-        #scoreboard {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            background-color: rgba(0, 0, 0, 0.8); /* Dark semi-transparent background */
-            color: white;
-            padding: 20px;
-            border-radius: 10px;
-            border: 2px solid white;
-            display: none;
-            z-index: 101; /* Ensure it's above everything else */
-            text-align: center;
-        }
-
-        #scoreboard h2 {
-            margin-top: 0;
-        }
-
-        #scoreboard button {
-            margin-top: 15px;
-            padding: 5px 10px;
-            background-color: white;
-            color: black;
-            border: none;
-            border-radius: 5px;
+        * { box-sizing: border-box; }
+        body { margin: 0; overflow: hidden; }
+        button {
+            font: inherit;
+            font-weight: 700;
+            color: inherit;
+            background: #291f23;
+            border: 1px solid #b28674;
+            border-radius: 12px;
+            min-height: 44px;
+            padding: 8px 14px;
             cursor: pointer;
         }
-
-        #scoreboard button:hover {
-            background-color: grey;
+        button:focus-visible { outline: 3px solid #fff4e6; outline-offset: 4px; }
+        [hidden] { display: none !important; }
+        #game {
+            position: relative;
+            isolation: isolate;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            background: #2a191a url("background_volcano_poster.jpg") center / cover no-repeat;
         }
-
-        #scoreList {
-            list-style-type: decimal; /* Ensures numbering is automatic */
-            padding-left: 1em;       /* Adds space inside the list for the numbers */
+        #volcano, #game::before, canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+        #volcano { object-fit: cover; }
+        #game::before {
+            content: "";
+            z-index: 1;
+            background: linear-gradient(180deg, #130d15ba, #160e14a0 65%, #200e15d0);
+            pointer-events: none;
         }
-
-        #scoreList li {
-            text-align: left;         /* Aligns text to the left */
-            line-height: 1.6;         /* Adjust line height for better readability */
-            margin-bottom: 5px;       /* Adds a little space between list items */
-}
-
+        canvas { z-index: 2; }
+        #hud, #hint, #touch { position: absolute; z-index: 3; }
+        #hud {
+            top: max(12px, env(safe-area-inset-top));
+            left: max(12px, env(safe-area-inset-left));
+            right: max(12px, env(safe-area-inset-right));
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        #tally, #hint {
+            padding: 9px 12px;
+            border-radius: 10px;
+            background: #21191aee;
+        }
+        #tally { margin-right: auto; font-weight: 800; font-variant-numeric: tabular-nums; }
+        #hint {
+            top: max(64px, calc(env(safe-area-inset-top) + 52px));
+            left: 50%;
+            transform: translateX(-50%);
+            text-align: center;
+            width: max-content;
+            max-width: calc(100% - 24px);
+            margin: 0;
+        }
+        #touch {
+            display: none;
+            bottom: max(10px, env(safe-area-inset-bottom));
+            left: max(12px, env(safe-area-inset-left));
+            right: max(12px, env(safe-area-inset-right));
+            justify-content: space-between;
+            pointer-events: none;
+        }
+        #touch button {
+            min-width: 54px;
+            min-height: 52px;
+            touch-action: none;
+            user-select: none;
+            pointer-events: auto;
+        }
+        #touch button:active { background: #623e30; }
+        @media (any-pointer: coarse) {
+            #touch { display: flex; }
+        }
+        #overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 4;
+            display: grid;
+            place-items: center;
+            padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
+            background: #100c14ad;
+        }
+        #panel {
+            width: min(100%, 410px);
+            max-height: 100%;
+            overflow: auto;
+            text-align: center;
+            padding: clamp(18px, 5vw, 34px);
+            border: 1px solid #ae7461;
+            background: #251a21;
+            border-radius: 22px;
+        }
+        #panel h1 { margin: 0; font-size: clamp(2rem, 8vw, 3rem); line-height: 1.05; }
+        #panel p { margin: 12px auto; line-height: 1.45; }
+        #panel .controls, #scoreList { color: #e8c9bb; }
+        #scoreList { text-align: left; padding-left: 26px; }
+        #scoreList li { padding: 2px 0; }
+        #panelActions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
+        #primary { background: #ffc575; border-color: #ffc575; color: #26151a; }
+        @media (max-height: 440px) {
+            #hint { top: max(12px, env(safe-area-inset-top)); max-width: 45%; font-size: .82rem; }
+        }
+        @media (max-width: 640px) and (max-height: 440px) {
+            #hint { top: max(60px, calc(env(safe-area-inset-top) + 52px)); max-width: calc(100% - 24px); }
+        }
     </style>
 </head>
 <body>
-    <div id="gameContainer">
-        <video autoplay muted loop id="gameVideo">
-            <source src="background_volcano_video.mp4" type="video/mp4">
-            Your browser does not support the video tag.
-        </video>
-        
-        <!-- Scoreboard Toggle Link -->
-        <div style="position: absolute; top: 10px; left: 10px; z-index: 100;">
-            <a href="#" id="scoreboardLink" style="color: white; text-decoration: none;">Scoreboard</a>
+    <main id="game">
+        <video id="volcano" aria-hidden="true" muted loop playsinline preload="none" hidden></video>
+        <canvas id="field" aria-label="Bone Collector playfield" tabindex="-1"></canvas>
+        <div id="hud" hidden>
+            <span id="tally">Bones 0</span>
+            <button id="pause" type="button">Pause</button>
+            <button id="scores" type="button">Scores</button>
         </div>
-        <div id="scoreboard" style="display: none;">
-            <h2>Top 10 Scores</h2>
-            <ol id="scoreList">
-                <!-- Score items will be dynamically inserted here -->
-            </ol>
-            <button id="closeScoreboardButton">Close Scoreboard</button>
+        <p id="hint" hidden></p>
+        <div id="touch" aria-label="Touch controls" hidden>
+            <div>
+                <button type="button" data-control="left" aria-label="Move left">◀</button>
+                <button type="button" data-control="right" aria-label="Move right">▶</button>
+            </div>
+            <button type="button" data-control="jump">Jump</button>
         </div>
-        
-        <!-- Game Canvas -->
-        <canvas id="gameCanvas"></canvas>
-    </div>
+        <div id="overlay">
+            <section id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
+                <h1 id="title">Bone Collector</h1>
+                <p id="message">Collect bones and stay above the lava.</p>
+                <p id="controls" class="controls"></p>
+                <p id="best"></p>
+                <ol id="scoreList" hidden></ol>
+                <div id="panelActions">
+                    <button id="primary" type="button">Play</button>
+                    <button id="secondary" type="button">Scores</button>
+                </div>
+            </section>
+        </div>
+    </main>
     <script>
-        const canvas = document.getElementById('gameCanvas');
+        'use strict';
+
+        const byId = id => document.getElementById(id);
+        const canvas = byId('field');
         const ctx = canvas.getContext('2d');
-
-        function resizeCanvas() {
-            canvas.width = window.innerWidth;
-            canvas.height = window.innerHeight;
+        const video = byId('volcano');
+        const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+        const touchDevice = matchMedia('(any-pointer: coarse)');
+        const step = 1 / 120;
+        const worldHeight = 520;
+        const lavaTop = 465;
+        const dogWidth = 36;
+        const dogHeight = 34;
+        const runSpeed = 330;
+        const gravity = 1500;
+        const jumpSpeed = 515;
+        const airJumpSpeed = 490;
+        const jumpTolerance = 0.09;
+        const scoresKey = 'highScores';
+        const player = {};
+        const sprite = {};
+        const bone = new Image();
+        bone.src = 'dog_bone.png';
+        for (const direction of ['left', 'right']) {
+            for (const pose of ['', '_up', '_down']) {
+                const image = new Image();
+                image.src = 'dog_' + direction + pose + '.png';
+                sprite[direction + pose] = image;
+            }
         }
-        resizeCanvas();
-        window.addEventListener('resize', resizeCanvas);
 
-        const dogImages = {
-            left: new Image(),
-            right: new Image(),
-            leftUp: new Image(),
-            rightUp: new Image(),
-            leftDown: new Image(),
-            rightDown: new Image()
-        };
-        dogImages.left.src = 'dog_left.png';
-        dogImages.right.src = 'dog_right.png';
-        dogImages.leftUp.src = 'dog_left_up.png';
-        dogImages.rightUp.src = 'dog_right_up.png';
-        dogImages.leftDown.src = 'dog_left_down.png';
-        dogImages.rightDown.src = 'dog_right_down.png';
-
-        const boneImage = new Image();
-        boneImage.src = 'dog_bone.png';
-
-        const player = {
-            x: 50,
-            y: 100,
-            width: 50,
-            height: 50,
-            velocityY: 0,
-            velocityX: 0,
-            gravity: 2,
-            jumpVelocity: -30,
-            doubleJumpVelocity: -40,
-            onGround: false,
-            moveSpeed: 15,
-            airMoveSpeed: 10,
-            lastJumpTime: 0,
-            doubleJumpTime: 400,
-            currentDirection: 'right',
-        };
-
+        let mode = 'ready';
+        let scoresReturn = 'ready';
+        let records = readScores();
         let platforms = [];
-        let bones = [];
+        let frontier;
+        let cameraX = 0;
         let score = 0;
-        let cameraX = 0;  // Camera position
-
-        // Example of platform definitions with movement types
-        platforms.push({
-            x: 50,
-            y: canvas.height - 100,
-            width: 200,
-            height: 20,
-            color: 'grey',
-            moveType: 'horizontal',
-            speedX: 12, // Horizontal speed
-            rangeX: 100 // Range of horizontal movement
-        });
-
-        platforms.push({
-            x: 300,
-            y: canvas.height - 200,
-            width: 200,
-            height: 20,
-            color: 'grey',
-            moveType: 'vertical',
-            speedY: 12, // Vertical speed
-            rangeY: 100 // Range of vertical movement
-        });
-
-        platforms.push({
-            x: 550,
-            y: canvas.height - 300,
-            width: 200,
-            height: 20,
-            color: 'grey',
-            moveType: 'both',
-            speedX: 12, // Horizontal speed
-            rangeX: 100, // Range of horizontal movement
-            speedY: 6, // Vertical speed
-            rangeY: 75 // Range of vertical movement
-        });
-
-        // Initialize the game with platforms and bones, and start the game loop
-        function initializeGame() {
-            // Initial platform
-            platforms.push({ x: 50, y: canvas.height - 100, width: 200, height: 20, color: 'grey' });
-            // Initial bone
-            bones.push({ x: 150, y: canvas.height - 150, width: 30, height: 20 });
-
-            // Wait for images to load before starting the game loop
-            let imagesLoaded = 0;
-            const totalImages = Object.keys(dogImages).length + 1; // +1 for the boneImage
-
-            function onImageLoad() {
-                imagesLoaded++;
-                if (imagesLoaded === totalImages) {
-                    updateGame(); // Start game loop when all images are loaded
-                }
-            }
-
-            Object.values(dogImages).forEach(image => {
-                image.onload = onImageLoad;
-            });
-
-            boneImage.onload = onImageLoad;
-        }
-
-        function findNearestPlatform() {
-            let nearestPlatform = null;
-            let nearestDistance = Infinity;
-
-            platforms.forEach(platform => {
-                const distance = Math.hypot(platform.x - player.x, platform.y - player.y);
-                if (distance < nearestDistance) {
-                    nearestDistance = distance;
-                    nearestPlatform = platform;
-                }
-            });
-
-            return nearestPlatform;
-        }
-
-        let lineToPlatform = null;
-
-        function drawLineToPlatform() {
-            if (!lineToPlatform) return;
-
-            ctx.beginPath();
-            ctx.moveTo(player.x + player.width / 2, player.y);
-            ctx.lineTo(lineToPlatform.x + lineToPlatform.width / 2, lineToPlatform.y);
-            ctx.strokeStyle = "white";
-            ctx.stroke();
-        }
-
-        function pullDogToPlatform() {
-            if (!lineToPlatform) return;
-
-            // Calculate direction towards the platform
-            const directionX = lineToPlatform.x - player.x;
-            const directionY = lineToPlatform.y - player.y;
-
-            // Move the dog towards the platform
-            player.x += directionX * 0.1; // Adjust speed as needed
-            player.y += directionY * 0.1;
-
-            // Check if the dog has reached the platform
-            if (Math.abs(directionX) < 10 && Math.abs(directionY) < 10) {
-                lineToPlatform = null; // Clear the line
-                player.velocityY = 0;
-                player.onGround = true; // Set the dog on the platform
-            }
-        }
-
-        function updateMovingPlatforms() {
-            platforms.forEach((platform, index) => {
-                if (platform.moveType && !platform.initialized) {
-                    platform.initialX = platform.x;
-                    platform.initialY = platform.y;
-                    platform.moveDirectionX = 1;
-                    platform.moveDirectionY = 1;
-                    platform.initialized = true;
-                }
-                
-                switch (platform.moveType) {
-                    case 'horizontal':
-                        platform.x += platform.speedX * platform.moveDirectionX;
-                        if (Math.abs(platform.x - platform.initialX) >= platform.rangeX) {
-                            platform.moveDirectionX *= -1; // Change direction
-                        }
-                        break;
-                    case 'vertical':
-                        // Check if the platform would go below the fire pit after moving
-                        const potentialNewY = platform.y + (platform.speedY * platform.moveDirectionY);
-                        if (potentialNewY > canvas.height - firePit.height - platform.height) {
-                            // If so, set the platform right above the fire pit
-                            platform.y = canvas.height - firePit.height - platform.height;
-                            platform.moveDirectionY *= -1; // Change direction to move upwards again
-                        } else {
-                            // Perform the move if it's safe
-                            platform.y += platform.speedY * platform.moveDirectionY;
-                            if (Math.abs(platform.y - platform.initialY) >= platform.rangeY) {
-                                platform.moveDirectionY *= -1; // Change direction
-                            }
-                        }
-                        break;
-                    case 'both':
-                        // Horizontal movement
-                        platform.x += platform.speedX * platform.moveDirectionX;
-                        if (Math.abs(platform.x - platform.initialX) >= platform.rangeX) {
-                            platform.moveDirectionX *= -1; // Change direction
-                        }
-                        // Vertical movement
-                        const newPotentialY = platform.y + (platform.speedY * platform.moveDirectionY);
-                        if (newPotentialY > canvas.height - firePit.height - platform.height) {
-                            // If so, set the platform right above the fire pit
-                            platform.y = canvas.height - firePit.height - platform.height;
-                            platform.moveDirectionY *= -1; // Change direction to move upwards again
-                        } else {
-                            // Perform the move if it's safe
-                            platform.y += platform.speedY * platform.moveDirectionY;
-                            if (Math.abs(platform.y - platform.initialY) >= platform.rangeY) {
-                                platform.moveDirectionY *= -1; // Change direction
-                            }
-                        }
-                        break;
-                }
-            });
-        }
-
-        // Function to add platforms and bones dynamically
-        function addGameElements() {
-            const lastPlatform = platforms[platforms.length - 1];
-            if (!lastPlatform || lastPlatform.x - cameraX < canvas.width) {
-                let newX = lastPlatform ? lastPlatform.x + lastPlatform.width + 200 : 50;
-                let newY = getRandomY();
-
-                // Randomize the type of platform
-                const moveTypes = ['none', 'horizontal', 'vertical', 'both'];
-                const moveType = moveTypes[Math.floor(Math.random() * moveTypes.length)];
-
-                // Create the new platform object with properties based on the moveType
-                const newPlatform = {
-                    x: newX,
-                    y: newY,
-                    width: 200,
-                    height: 20,
-                    color: getRandomColor(),
-                    moveType: moveType,
-                    // Add speed and range properties if the platform moves
-                    ...(moveType !== 'none' && {
-                        speedX: moveType !== 'vertical' ? (1 + Math.random() * 2) * (Math.random() < 0.5 ? 1 : -1) : 0,
-                        rangeX: moveType !== 'vertical' ? 50 + Math.random() * 100 : 0,
-                        speedY: moveType !== 'horizontal' ? (1 + Math.random() * 2) * (Math.random() < 0.5 ? 1 : -1) : 0,
-                        rangeY: moveType !== 'horizontal' ? 30 + Math.random() * 70 : 0,
-                    }),
-                };
-
-                // Push the new platform onto the platforms array
-                platforms.push(newPlatform);
-
-                // Push a new bone to the bones array
-                bones.push({ x: newX + 100, y: newY - 50, width: 30, height: 20 });
-            }
-        }
-
-        function getRandomY() {
-            // Return a random Y position for the platform
-            return canvas.height - (50 + Math.random() * 200);  // Adjust range as needed
-        }
-
-        function getRandomColor() {
-            // Return a random color
-            const colors = ['brown', 'green', 'blue', 'pink', 'purple'];
-            return colors[Math.floor(Math.random() * colors.length)];
-        }
-
-        const firePit = {
-            y: canvas.height - 50,
-            height: 50,
-            color: 'transparent'
+        let elapsed = 0;
+        let tutorial = 0;
+        let viewWidth = 900;
+        let scale = 1;
+        let stageTop = 0;
+        let pixelRatio = 1;
+        let lastFrame;
+        let accumulator = 0;
+        let jumpBuffer = 0;
+        const heldKeys = new Set();
+        const heldPointers = new Map();
+        const keyControls = {
+            ArrowLeft: 'left', KeyA: 'left',
+            ArrowRight: 'right', KeyD: 'right',
+            ArrowUp: 'jump', KeyW: 'jump', Space: 'jump'
         };
 
-        function checkBoneCollision() {
-            for (let i = 0; i < bones.length; i++) {
-                if (player.x < bones[i].x + bones[i].width &&
-                    player.x + player.width > bones[i].x &&
-                    player.y < bones[i].y + bones[i].height &&
-                    player.y + player.height > bones[i].y) {
-                    
-                    score++;
-                    bones.splice(i, 1);
-                    break;
-                }
+        function readScores() {
+            try {
+                const data = JSON.parse(localStorage.getItem(scoresKey));
+                return Array.isArray(data) ? data
+                    .filter(entry => entry && Number.isSafeInteger(entry.score) && entry.score > 0)
+                    .sort((a, b) => b.score - a.score).slice(0, 10) : [];
+            } catch {
+                return [];
             }
         }
 
-        function checkPlatformCollision() {
-            player.onGround = false;
-            for (let i = 0; i < platforms.length; i++) {
-                if (player.x < platforms[i].x + platforms[i].width &&
-                    player.x + player.width > platforms[i].x &&
-                    player.y < platforms[i].y + platforms[i].height &&
-                    player.y + player.height > platforms[i].y) {
-                    player.y = platforms[i].y - player.height;
-                    player.velocityY = 0;
-                    player.onGround = true;
-
-                    // If the platform is moving, we adjust the player's x and y position to match the platform's movement
-                    if (platforms[i].moveType === 'horizontal' || platforms[i].moveType === 'both') {
-                        player.x += platforms[i].speedX * platforms[i].moveDirectionX;
-                    }
-                    if (platforms[i].moveType === 'vertical' || platforms[i].moveType === 'both') {
-                        player.y += platforms[i].speedY * platforms[i].moveDirectionY;
-                    }
-
-                    // Ensure the dog lands on its feet
-                    if (player.currentDirection.includes('left')) {
-                        player.currentDirection = 'left';
-                    } else if (player.currentDirection.includes('right')) {
-                        player.currentDirection = 'right';
-                    }
-
-                    // If the dog has landed on a platform, remove the line
-                    if (lineToPlatform) {
-                        lineToPlatform = null;
-                    }
-
-                    break;
-                }
-            }
-            if (player.y + player.height > firePit.y) {
-                resetPlayer();
+        function recordScore() {
+            if (!score) return;
+            records = [...records, { name: '', score }].sort((a, b) => b.score - a.score).slice(0, 10);
+            try {
+                localStorage.setItem(scoresKey, JSON.stringify(records));
+            } catch {
+                // Keep scores for this session when storage is unavailable.
             }
         }
 
-        // Local Storage helper functions
-        function saveScores(scores) {
-            localStorage.setItem('highScores', JSON.stringify(scores));
+        function resize() {
+            const { width, height } = canvas.getBoundingClientRect();
+            if (!width || !height) return;
+            pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.round(width * pixelRatio);
+            canvas.height = Math.round(height * pixelRatio);
+            scale = Math.min(height / worldHeight, width / 350);
+            viewWidth = width / scale;
+            stageTop = height - worldHeight * scale;
         }
 
-        function getHighScores() {
-            const scores = localStorage.getItem('highScores');
-            return scores ? JSON.parse(scores) : [];
+        function addPlatform(x, y, width, index, motionX = 0, motionY = 0) {
+            const platform = {
+                baseX: x, baseY: y, x, y, width, index, motionX, motionY, hasBone: index > 0
+            };
+            platforms.push(platform);
+            return platform;
         }
 
-        // Scoreboard functions
-        function showScoreboard() {
-            const highScores = getHighScores();
-            const scoreListElement = document.getElementById('scoreList');
-            scoreListElement.innerHTML = ''; // Clear existing scores
+        function extendCourse() {
+            while (frontier.baseX < cameraX + viewWidth + 360) {
+                const index = frontier.index + 1;
+                const gap = 65 + Math.floor(Math.random() * 34);
+                const changeY = Math.floor(Math.random() * 49) - 24;
+                const nextY = Math.max(240, Math.min(425, frontier.baseY + changeY));
+                const movingX = index % 3 === 1 ? 18 : 0;
+                const movingY = index % 3 === 2 ? 15 : 0;
+                // Even at opposite travel limits, gaps are at most 134 px and rises at most 54 px.
+                frontier = addPlatform(
+                    frontier.baseX + frontier.width + gap, nextY, 140 + Math.floor(Math.random() * 46),
+                    index, movingX, movingY
+                );
+            }
+        }
 
-            highScores.forEach((score, index) => {
-                const scoreItem = document.createElement('li');
-                scoreItem.textContent = `${score.name}: ${score.score}`;
-                scoreListElement.appendChild(scoreItem);
+        function resetRun() {
+            platforms = [];
+            score = 0;
+            elapsed = 0;
+            tutorial = 0;
+            cameraX = 0;
+            accumulator = 0;
+            const start = addPlatform(25, 420, 195, 0);
+            addPlatform(300, 395, 172, 1);
+            addPlatform(553, 354, 172, 2);
+            frontier = addPlatform(814, 225, 172, 3);
+            Object.assign(player, {
+                x: 65, y: start.y - dogHeight, vy: 0, direction: 'right',
+                platform: start, airJump: true, groundGrace: jumpTolerance
             });
-
-            document.getElementById('scoreboard').style.display = 'block';
+            extendCourse();
+            updateHint();
         }
 
-        document.getElementById('closeScoreboardButton').addEventListener('click', function() {
-        hideScoreboard();
-        });
-
-        function hideScoreboard() {
-            document.getElementById('scoreboard').style.display = 'none';
+        function updateHint() {
+            const move = touchDevice.matches ? 'Use ◀ and ▶ to move.' : 'Move with ← → or A and D.';
+            const jump = touchDevice.matches ? 'Tap Jump' : 'Press ↑ or Space';
+            const hints = [
+                move + ' ' + jump + ' to cross the gap.',
+                'Jump to the next ledge and collect its bone.',
+                jump + ' again in the air to reach the high ledge.'
+            ];
+            byId('hint').textContent = hints[tutorial] || '';
+            byId('hint').hidden = mode !== 'playing' || tutorial >= hints.length;
         }
 
-        function checkHighScore(score) {
-            const highScores = getHighScores();
+        function syncVideo() {
+            const useVideo = !reducedMotion.matches && !touchDevice.matches && !navigator.connection?.saveData;
+            if (!useVideo || mode !== 'playing') {
+                video.pause();
+                if (!useVideo) video.hidden = true;
+                return;
+            }
+            if (!video.hasAttribute('src')) video.src = 'background_volcano_video.mp4?v=2';
+            video.play().then(() => {
+                if (mode === 'playing' && !reducedMotion.matches && !touchDevice.matches) video.hidden = false;
+            }).catch(() => { video.hidden = true; });
+        }
 
-            if (highScores.length < 10 || score > highScores[highScores.length - 1].score) {
-                const name = prompt('New high score! Enter your name:');
-                highScores.push({ score, name });
-                highScores.sort((a, b) => b.score - a.score);
+        function setMode(next) {
+            mode = next;
+            clearControls();
+            byId('overlay').hidden = next === 'playing';
+            byId('hud').hidden = next !== 'playing';
+            byId('touch').hidden = next !== 'playing';
+            updateHint();
+            syncVideo();
 
-                if (highScores.length > 10) {
-                    highScores.pop(); // Remove the last element if longer than 10
+            if (next === 'playing') {
+                byId('tally').textContent = 'Bones ' + score;
+                canvas.focus();
+                return;
+            }
+
+            const panels = {
+                ready: ['Bone Collector', 'Collect bones and stay above the lava.', 'Play', 'Scores'],
+                ended: ['Run complete', 'Bones collected: ' + score, 'Play again', 'Scores'],
+                paused: ['Paused', 'Pick up where you left off.', 'Resume', 'Scores'],
+                scores: ['Local scores', records.length ? 'Best runs in this browser.' : 'Your scores will appear here after you collect a bone and finish a run.', 'Back', '']
+            };
+            const [title, message, primary, secondary] = panels[next];
+            byId('title').textContent = title;
+            byId('message').textContent = message;
+            byId('primary').textContent = primary;
+            byId('secondary').textContent = secondary;
+            byId('secondary').hidden = !secondary;
+            byId('controls').hidden = next !== 'ready';
+            byId('controls').textContent = touchDevice.matches
+                ? 'Use the on-screen arrows to move. Tap Jump again in the air to double-jump.'
+                : '← → to move · ↑ or Space to jump · press again in the air to double-jump';
+            byId('best').hidden = next === 'scores';
+            byId('best').textContent = 'Personal best: ' + (records[0]?.score || 0);
+            const list = byId('scoreList');
+            list.hidden = next !== 'scores' || !records.length;
+            list.replaceChildren();
+            if (next === 'scores') {
+                for (const entry of records) {
+                    const item = document.createElement('li');
+                    const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+                    item.textContent = (name ? name + ' · ' : '') + entry.score + (entry.score === 1 ? ' bone' : ' bones');
+                    list.append(item);
                 }
-
-                saveScores(highScores);
             }
+            byId('primary').focus();
         }
 
-        // Event listeners
-        document.getElementById('scoreboardLink').addEventListener('click', function(event) {
-            event.preventDefault();
-            showScoreboard();
-        });
-
-        // Reset Player & Check for High Score
-        function resetPlayer() {
-            checkHighScore(score);
-
-            player.x = 50;
-            player.y = 100;
-            player.velocityY = 0;
-            player.velocityX = 0;
-            player.onGround = false;
-            player.currentDirection = 'right';
-
-            score = 0; // Reset score
-            platforms = []; // Clear platforms
-            bones = []; // Clear bones
-            initializePlatformsAndBones();
+        function showScores() {
+            scoresReturn = mode === 'playing' ? 'paused' : mode;
+            setMode('scores');
         }
 
-        function initializePlatformsAndBones() {
-            // Initial platform
-            platforms.push({ x: 50, y: canvas.height - 100, width: 200, height: 20, color: 'grey' });
-            // Initial bone
-            bones.push({ x: 150, y: canvas.height - 150, width: 30, height: 20 });
+        function overlapsPlatform(platform) {
+            return player.x + dogWidth > platform.x && player.x < platform.x + platform.width;
         }
 
-        let lastRenderTime = 0;
-        const fps = 30;
-        const fpsInterval = 1000 / fps;
-
-        let lastTime = 0;
-
-        function updateGame(time = 0) {
-            requestAnimationFrame(updateGame);
-            const deltaTime = (time - lastTime) / 1000;
-            lastTime = time;
-
-            // Scale your physics calculations with deltaTime
-            player.velocityY += player.gravity * deltaTime;
-            player.y += player.velocityY * deltaTime;
-
-            const currentTime = Date.now();
-            const timeSinceLastRender = currentTime - lastRenderTime;
-
-            if (timeSinceLastRender < fpsInterval) {
-                return; // Skip the rest of the function if it's not time to draw yet
+        function update(dt) {
+            elapsed += dt;
+            for (const platform of platforms) {
+                platform.previousX = platform.x;
+                platform.previousY = platform.y;
+                platform.x = platform.baseX + Math.sin(elapsed * 1.9 + platform.index) * platform.motionX;
+                platform.y = platform.baseY + Math.sin(elapsed * 1.6 + platform.index) * platform.motionY;
             }
 
-            lastRenderTime = currentTime - (timeSinceLastRender % fpsInterval);
-
-            // Update player velocity and position
-            player.velocityY += player.gravity;
-            player.y += player.velocityY;
-
-            if ((player.velocityX < 0 && player.x > 0) || player.velocityX > 0) {
-                player.x += player.velocityX;
+            if (player.platform) {
+                player.x += player.platform.x - player.platform.previousX;
+                player.y = player.platform.y - dogHeight;
+                player.groundGrace = jumpTolerance;
             }
 
-            // Update camera position with inertia
-            let targetCameraX = Math.max(player.x - canvas.width / 4, 0);  // Quarter of the canvas width
-            cameraX += (targetCameraX - cameraX) * 0.1;  // Inertia effect, adjust as needed
-
-            if (player.velocityY > 0 && !player.onGround) {
-                player.currentDirection = player.currentDirection.includes('left') ? 'leftDown' : 'rightDown';
+            const direction = Number(hasControl('right')) - Number(hasControl('left'));
+            if (direction) player.direction = direction < 0 ? 'left' : 'right';
+            if (jumpBuffer > 0 && (player.platform || player.groundGrace > 0 || player.airJump)) {
+                const fromGround = player.platform || player.groundGrace > 0;
+                player.vy = fromGround ? -jumpSpeed : -airJumpSpeed;
+                player.platform = null;
+                player.groundGrace = 0;
+                if (!fromGround) player.airJump = false;
+                jumpBuffer = 0;
             }
 
-            pullDogToPlatform(); // Pull the dog towards the platform if the line is active
+            player.x = Math.max(Math.max(0, cameraX - 48), player.x + direction * runSpeed * dt);
+            if (player.platform && !overlapsPlatform(player.platform)) player.platform = null;
 
-            addGameElements();  // Dynamically add platforms and bones
+            if (!player.platform) {
+                const previousFeet = player.y + dogHeight;
+                player.vy += gravity * dt;
+                player.y += player.vy * dt;
+                let landing = null;
+                for (const platform of platforms) {
+                    const previousGap = previousFeet - platform.previousY;
+                    const currentGap = player.y + dogHeight - platform.y;
+                    if (previousGap <= 0.01 && currentGap >= 0 && currentGap > previousGap &&
+                        overlapsPlatform(platform) && (!landing || platform.y < landing.y)) {
+                        landing = platform;
+                    }
+                }
+                if (landing) {
+                    player.platform = landing;
+                    player.y = landing.y - dogHeight;
+                    player.vy = 0;
+                    player.airJump = true;
+                    player.groundGrace = jumpTolerance;
+                    if (landing.index > tutorial) {
+                        tutorial = landing.index;
+                        updateHint();
+                    }
+                } else {
+                    player.groundGrace = Math.max(0, player.groundGrace - dt);
+                }
+            }
 
-            checkPlatformCollision();
-            checkBoneCollision();
-            updateMovingPlatforms();
+            jumpBuffer = Math.max(0, jumpBuffer - dt);
+            if (player.y + dogHeight >= lavaTop) {
+                recordScore();
+                setMode('ended');
+                return;
+            }
 
-            draw();
+            for (const platform of platforms) {
+                const x = platform.x + platform.width / 2;
+                const y = platform.y - 27;
+                if (platform.hasBone && player.x < x + 15 && player.x + dogWidth > x - 15 &&
+                    player.y < y + 10 && player.y + dogHeight > y - 10) {
+                    platform.hasBone = false;
+                    byId('tally').textContent = 'Bones ' + ++score;
+                }
+            }
+
+            const cameraTarget = Math.max(cameraX, player.x - Math.min(210, viewWidth * 0.28));
+            cameraX += (cameraTarget - cameraX) * Math.min(1, dt * 13);
+            extendCourse();
+            platforms = platforms.filter(platform => platform === player.platform ||
+                platform.x + platform.width >= cameraX - 180);
         }
-
-        requestAnimationFrame(updateGame);
 
         function draw() {
+            const units = pixelRatio * scale;
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
             ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.setTransform(units, 0, 0, units, 0, stageTop * pixelRatio);
 
-            // Apply camera translation
-            ctx.save();
+            const lava = ctx.createLinearGradient(0, lavaTop, 0, worldHeight);
+            lava.addColorStop(0, '#e96232');
+            lava.addColorStop(0.2, '#a43626');
+            lava.addColorStop(1, '#451e25');
+            ctx.fillStyle = lava;
+            ctx.fillRect(0, lavaTop, viewWidth, worldHeight - lavaTop);
+            ctx.fillStyle = '#ffc072';
+            ctx.fillRect(0, lavaTop, viewWidth, 2);
+
             ctx.translate(-cameraX, 0);
-
-            // Draw all game elements relative to the camera
-            platforms.forEach(platform => {
-                ctx.fillStyle = platform.color;
-                ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
-            });
-
-            bones.forEach(bone => {
-                ctx.drawImage(boneImage, bone.x, bone.y, bone.width, bone.height);
-            });
-
-            ctx.drawImage(dogImages[player.currentDirection], player.x, player.y, player.width, player.height);
-
-            ctx.fillStyle = firePit.color;
-            ctx.fillRect(cameraX, firePit.y, canvas.width, firePit.height); // Notice the cameraX offset for the fire pit
-
-            drawLineToPlatform(); // Draw the line to the platform
-
-            // Restore the original state of the context
-            ctx.restore();
-
-            // Draw UI elements like score without camera translation
-            ctx.font = "20px Arial";
-            ctx.fillStyle = "white";
-            ctx.fillText("Score: " + score, canvas.width - 120, 30);
-        }
-
-        document.addEventListener('keydown', function(event) {
-            const key = event.key;
-            const currentTime = new Date().getTime();
-
-            switch (key) {
-                case 'ArrowLeft':
-                    player.velocityX = player.onGround ? -player.moveSpeed : -player.airMoveSpeed;
-                    player.currentDirection = player.onGround ? 'left' : 'leftUp'; // Change to 'leftUp' when in the air
-                    break;
-                case 'ArrowRight':
-                    player.velocityX = player.onGround ? player.moveSpeed : player.airMoveSpeed;
-                    player.currentDirection = player.onGround ? 'right' : 'rightUp'; // Change to 'rightUp' when in the air
-                    break;
-                case 'ArrowUp':
-                    if (player.onGround || currentTime - player.lastJumpTime <= player.doubleJumpTime) {
-                        player.velocityY = (currentTime - player.lastJumpTime <= player.doubleJumpTime) ? player.doubleJumpVelocity : player.jumpVelocity;
-                        player.onGround = false;
-                        player.currentDirection = player.currentDirection.includes('left') ? 'leftUp' : 'rightUp';
+            for (const platform of platforms) {
+                if (platform.x > cameraX + viewWidth || platform.x + platform.width < cameraX) continue;
+                ctx.fillStyle = '#211923';
+                ctx.fillRect(platform.x - 2, platform.y, platform.width + 4, 20);
+                ctx.fillStyle = '#5b4350';
+                ctx.fillRect(platform.x, platform.y, platform.width, 15);
+                ctx.fillStyle = platform.motionX || platform.motionY ? '#f4b267' : '#d6b0a1';
+                ctx.fillRect(platform.x, platform.y, platform.width, 4);
+                if (platform.hasBone) {
+                    const x = platform.x + platform.width / 2;
+                    const y = platform.y - 27;
+                    ctx.fillStyle = '#2d1c26';
+                    ctx.beginPath();
+                    ctx.arc(x, y, 15, 0, Math.PI * 2);
+                    ctx.fill();
+                    if (bone.complete && bone.naturalWidth) ctx.drawImage(bone, x - 12, y - 8, 24, 16);
+                    else {
+                        ctx.fillStyle = '#fff2dd';
+                        ctx.fillRect(x - 8, y - 3, 16, 6);
                     }
-                    player.lastJumpTime = currentTime;
-                    break;
-            }
-        });
-
-        document.addEventListener('keyup', function(event) {
-            if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-                player.velocityX = 0;
-                // Change the image back to standing position
-                if (player.currentDirection.includes('left')) {
-                    player.currentDirection = 'left';
-                } else if (player.currentDirection.includes('right')) {
-                    player.currentDirection = 'right';
                 }
             }
+
+            const pose = player.platform ? '' : player.vy < 0 ? '_up' : '_down';
+            const dog = sprite[player.direction + pose];
+            if (dog.complete && dog.naturalWidth) ctx.drawImage(dog, player.x, player.y, dogWidth, dogHeight);
+            else {
+                ctx.fillStyle = '#ffe3a8';
+                ctx.fillRect(player.x, player.y, dogWidth, dogHeight);
+            }
+        }
+
+        function frame(now) {
+            const dt = lastFrame === undefined ? 0 : Math.min((now - lastFrame) / 1000, 0.1);
+            lastFrame = now;
+            if (mode === 'playing') {
+                accumulator += dt;
+                while (accumulator >= step && mode === 'playing') {
+                    update(step);
+                    accumulator -= step;
+                }
+            } else {
+                accumulator = 0;
+            }
+            draw();
+            requestAnimationFrame(frame);
+        }
+
+        function hasControl(action) {
+            return [...heldKeys].some(key => keyControls[key] === action) ||
+                [...heldPointers.values()].includes(action);
+        }
+
+        function clearControls() {
+            heldKeys.clear();
+            heldPointers.clear();
+            jumpBuffer = 0;
+        }
+
+        byId('primary').addEventListener('click', () => {
+            if (mode === 'scores') setMode(scoresReturn);
+            else {
+                if (mode !== 'paused') resetRun();
+                setMode('playing');
+            }
+        });
+        byId('secondary').addEventListener('click', showScores);
+        byId('scores').addEventListener('click', showScores);
+        byId('pause').addEventListener('click', () => setMode('paused'));
+
+        window.addEventListener('keydown', event => {
+            if (event.key === 'Tab' && mode !== 'playing') {
+                const first = byId('primary');
+                const last = byId('secondary').hidden ? first : byId('secondary');
+                if ((!event.shiftKey && document.activeElement === last) ||
+                    (event.shiftKey && document.activeElement === first)) {
+                    event.preventDefault();
+                    (event.shiftKey ? last : first).focus();
+                }
+            }
+            if (event.code === 'Escape' && !event.repeat) {
+                if (mode === 'playing') setMode('paused');
+                else if (mode === 'paused') setMode('playing');
+                else if (mode === 'scores') setMode(scoresReturn);
+                return;
+            }
+            const action = keyControls[event.code];
+            if (mode !== 'playing' || !action || (event.code === 'Space' && event.target instanceof HTMLButtonElement)) return;
+            event.preventDefault();
+            if (action === 'jump' && !event.repeat && !hasControl('jump')) jumpBuffer = jumpTolerance;
+            heldKeys.add(event.code);
+        });
+        window.addEventListener('keyup', event => heldKeys.delete(event.code));
+
+        for (const button of document.querySelectorAll('[data-control]')) {
+            button.addEventListener('pointerdown', event => {
+                if (event.button !== 0 || mode !== 'playing') return;
+                event.preventDefault();
+                button.setPointerCapture(event.pointerId);
+                const action = button.dataset.control;
+                if (action === 'jump' && !hasControl('jump')) jumpBuffer = jumpTolerance;
+                heldPointers.set(event.pointerId, action);
+            });
+            for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+                button.addEventListener(eventName, event => heldPointers.delete(event.pointerId));
+            }
+        }
+
+        window.addEventListener('blur', clearControls);
+        document.addEventListener('visibilitychange', () => {
+            lastFrame = undefined;
+            if (document.hidden && mode === 'playing') setMode('paused');
+        });
+        window.addEventListener('resize', resize);
+        reducedMotion.addEventListener('change', syncVideo);
+        touchDevice.addEventListener('change', () => {
+            syncVideo();
+            if (mode === 'playing') updateHint();
+            else if (mode === 'ready') setMode('ready');
         });
 
-        initializeGame();
+        resize();
+        resetRun();
+        setMode('ready');
+        requestAnimationFrame(frame);
     </script>
 </body>
 </html>
