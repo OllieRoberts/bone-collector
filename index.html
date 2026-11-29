@@ -215,7 +215,7 @@
         </div>
         <div id="overlay">
             <section id="panel" role="dialog" aria-modal="true" aria-labelledby="title">
-                <h1 id="title">Bone Collector</h1>
+                <h1 id="title" tabindex="-1">Bone Collector</h1>
                 <p id="message">Collect bones and stay above the lava.</p>
                 <div id="coursePicker">
                     <label for="courseSelect">Game mode</label>
@@ -316,7 +316,7 @@
         let selectedCourse = 'adventure';
         let activeCourse = selectedCourse;
         const scoresByCourse = Object.fromEntries(Object.keys(courses).map(course => [course, readScores(course)]));
-        let latestRecord = null;
+        let pendingScore = false;
         let chosenCharacter = readCharacter();
         let platforms = [];
         let frontier;
@@ -339,6 +339,7 @@
         let accumulator = 0;
         let jumpBuffer = 0;
         const heldKeys = new Set();
+        const panelActivationKeys = new Set();
         const heldPointers = new Map();
         const keyControls = {
             ArrowLeft: 'left', KeyA: 'left',
@@ -369,16 +370,6 @@
                 // Keep the default when storage is unavailable.
             }
             return 'chihuahua';
-        }
-
-        function recordScore() {
-            if (!score) return;
-            const entry = { name: '', score };
-            const records = [...scoresByCourse[activeCourse], entry].sort((a, b) => b.score - a.score).slice(0, 10);
-            if (!records.includes(entry)) return;
-            scoresByCourse[activeCourse] = records;
-            latestRecord = entry;
-            saveScores();
         }
 
         function saveScores() {
@@ -439,7 +430,7 @@
             sprintCleared = false;
             platforms = [];
             score = 0;
-            latestRecord = null;
+            pendingScore = false;
             byId('scoreName').value = '';
             elapsed = 0;
             secondsLeft = courses[activeCourse].duration ?? 0;
@@ -515,7 +506,8 @@
 
         function endRun(reason) {
             finishReason = reason;
-            recordScore();
+            const records = scoresByCourse[activeCourse];
+            pendingScore = score > 0 && (records.length < 10 || score > records[9].score);
             setMode('ended');
         }
 
@@ -535,6 +527,7 @@
         function setMode(next) {
             mode = next;
             clearControls();
+            panelActivationKeys.clear();
             byId('overlay').hidden = next === 'playing';
             byId('hud').hidden = next !== 'playing';
             byId('touch').hidden = next !== 'playing';
@@ -563,7 +556,7 @@
                 ready: ['Bone Collector', 'Collect bones and stay above the lava.', 'Play', 'Scores'],
                 ended: [finishReason, result, replayLabel(), 'Scores'],
                 paused: ['Paused', 'Pick up where you left off.', 'Resume', 'Scores'],
-                scores: ['Local scores', courseName + (records.length ? ' · Best runs in this browser.' : ' · Finish a run with at least one bone to appear here.'), 'Back', '']
+                scores: ['Local scores', courseName + (records.length ? ' · Best runs in this browser.' : ' · Save a qualifying run with your name to appear here.'), 'Back', '']
             };
             const [title, message, primary, secondary] = panels[next];
             byId('title').textContent = title;
@@ -574,7 +567,7 @@
             byId('controls').hidden = next !== 'ready';
             byId('coursePicker').hidden = next !== 'ready' && next !== 'ended';
             byId('characterPicker').hidden = next !== 'ready' && next !== 'ended';
-            byId('scoreForm').hidden = next !== 'ended' || !latestRecord || Boolean(latestRecord.name);
+            byId('scoreForm').hidden = next !== 'ended' || !pendingScore;
             byId('controls').textContent = touchDevice.matches
                 ? 'Use the on-screen arrows to move. Tap Jump again in the air to double-jump.'
                 : '← → to move · ↑ or Space to jump · press again in the air to double-jump';
@@ -592,7 +585,7 @@
                     list.append(item);
                 }
             }
-            byId('primary').focus();
+            byId(next === 'ended' || next === 'scores' ? 'title' : 'primary').focus();
         }
 
         function showScores() {
@@ -1022,25 +1015,34 @@
         });
         byId('scoreForm').addEventListener('submit', event => {
             event.preventDefault();
-            if (mode !== 'ended' || !latestRecord || latestRecord.name) return;
+            if (mode !== 'ended' || !pendingScore) return;
             const name = byId('scoreName').value.trim().slice(0, 24);
             if (!name) {
                 byId('scoreName').value = '';
                 byId('scoreName').reportValidity();
                 return;
             }
-            latestRecord.name = name;
+            scoresByCourse[activeCourse] = [...scoresByCourse[activeCourse], { name, score }]
+                .sort((a, b) => b.score - a.score).slice(0, 10);
+            pendingScore = false;
             saveScores();
             showScores();
         });
 
         window.addEventListener('keydown', event => {
+            if (mode !== 'playing' && (event.key === ' ' || event.key === 'Enter')) {
+                if (event.repeat) {
+                    event.preventDefault();
+                    return;
+                }
+                panelActivationKeys.add(event.code || event.key);
+            }
             if (event.key === 'Tab' && mode !== 'playing') {
                 const primary = byId('primary');
                 const first = byId('coursePicker').hidden ? primary : byId('courseSelect');
                 const last = byId('secondary').hidden ? primary : byId('secondary');
                 if ((!event.shiftKey && document.activeElement === last) ||
-                    (event.shiftKey && document.activeElement === first)) {
+                    (event.shiftKey && (document.activeElement === first || document.activeElement === byId('title')))) {
                     event.preventDefault();
                     (event.shiftKey ? last : first).focus();
                 }
@@ -1057,7 +1059,13 @@
             if (action === 'jump' && !event.repeat && !hasControl('jump')) jumpBuffer = jumpTolerance;
             heldKeys.add(event.code);
         });
-        window.addEventListener('keyup', event => heldKeys.delete(event.code));
+        window.addEventListener('keyup', event => {
+            heldKeys.delete(event.code);
+            const pressedInPanel = panelActivationKeys.delete(event.code || event.key);
+            if (mode !== 'playing' && !pressedInPanel && (event.key === ' ' || event.key === 'Enter')) {
+                event.preventDefault();
+            }
+        });
 
         for (const button of document.querySelectorAll('[data-control]')) {
             button.addEventListener('pointerdown', event => {
@@ -1073,7 +1081,10 @@
             }
         }
 
-        window.addEventListener('blur', clearControls);
+        window.addEventListener('blur', () => {
+            clearControls();
+            panelActivationKeys.clear();
+        });
         document.addEventListener('visibilitychange', () => {
             lastFrame = undefined;
             if (document.hidden && mode === 'playing') setMode('paused');
